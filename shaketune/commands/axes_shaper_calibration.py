@@ -9,6 +9,7 @@
 #              and generates graphs for each axis to analyze the collected data.
 
 from datetime import datetime
+from pathlib import Path
 
 from ..helpers.accelerometer import Accelerometer, MeasurementsManager
 from ..helpers.common_func import AXIS_CONFIG
@@ -16,6 +17,11 @@ from ..helpers.compat import res_tester_config
 from ..helpers.console_output import ConsoleOutput
 from ..helpers.resonance_test import vibrate_axis
 from ..shaketune_process import ShakeTuneProcess
+
+# Qidi Plus4: Existiert diese Datei, wird nur gemessen (.stdata) und keine Grafik auf dem
+# Drucker berechnet. Die Rechnung im Klippy-Host loest dort 'Timer too close' aus.
+# Auswertung extern: CT 157 ~/qidi-shaketune/auswerten.sh alles
+NUR_MESSEN_SCHALTER = Path('~/printer_data/config/oliver/shaketune_nur_messen').expanduser()
 
 
 def axes_shaper_calibration(gcmd, config, st_process: ShakeTuneProcess) -> None:
@@ -91,6 +97,9 @@ def axes_shaper_calibration(gcmd, config, st_process: ShakeTuneProcess) -> None:
         input_shaper = None
 
     creator = st_process.get_graph_creator()
+    nur_messen = NUR_MESSEN_SCHALTER.exists()
+    if nur_messen:
+        ConsoleOutput.print('Shake&Tune: nur messen (Grafik extern auf CT 157)')
 
     # Filter axis configurations based on user input, assuming 'axis_input' can be 'x', 'y', 'all' (that means 'x' and 'y')
     filtered_config = [
@@ -121,6 +130,12 @@ def axes_shaper_calibration(gcmd, config, st_process: ShakeTuneProcess) -> None:
         accelerometer.stop_recording()
         toolhead.dwell(0.5)
         toolhead.wait_moves()
+
+        if nur_messen:
+            measurements_manager.save_stdata()
+            ConsoleOutput.print(f'{config["axis"].upper()}: Messung gespeichert ({filename.name}.stdata)')
+            toolhead.dwell(1)
+            continue
 
         # And finally generate the graph for each measured axis
         ConsoleOutput.print(f'{config["axis"].upper()} axis frequency profile generation...')
